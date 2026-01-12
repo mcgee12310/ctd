@@ -21,30 +21,61 @@ CodeBlock* codeBlock;
 
 int computeNestedLevel(Scope* scope) {
   // TODO
+  int level = 0;
+  Scope* s = symtab->currentScope;
+  while (s != NULL && s != scope) {
+    level++;
+    s = s->outer;
+  }
+  return level;
 }
 
 void genVariableAddress(Object* var) {
   // TODO
+  int level = computeNestedLevel(VARIABLE_SCOPE(var));
+  int offset = VARIABLE_OFFSET(var);
+  genLA(level, offset);
 }
 
 void genVariableValue(Object* var) {
   // TODO
+  int level = computeNestedLevel(VARIABLE_SCOPE(var));
+  int offset = VARIABLE_OFFSET(var);
+  genLV(level, offset);
 }
 
 void genParameterAddress(Object* param) {
   // TODO
+  int level = computeNestedLevel(PARAMETER_SCOPE(param));
+  int offset = PARAMETER_OFFSET(param);
+  if (param->paramAttrs->kind == PARAM_VALUE)
+    genLA(level, offset);
+  else
+    genLV(level, offset);
 }
 
 void genParameterValue(Object* param) {
   // TODO
+  int level = computeNestedLevel(PARAMETER_SCOPE(param));
+  int offset = PARAMETER_OFFSET(param);
+  if (param->paramAttrs->kind == PARAM_VALUE)
+    genLV(level, offset);
+  else {
+    genLV(level, offset);
+    genLI();
+  }
 }
 
 void genReturnValueAddress(Object* func) {
   // TODO
+  int level = computeNestedLevel(FUNCTION_SCOPE(func));
+  genLA(level, RETURN_VALUE_OFFSET);
 }
 
 void genReturnValueValue(Object* func) {
   // TODO
+  genReturnValueAddress(func);
+  genLI();
 }
 
 void genPredefinedProcedureCall(Object* proc) {
@@ -58,6 +89,18 @@ void genPredefinedProcedureCall(Object* proc) {
 
 void genProcedureCall(Object* proc) {
   // TODO
+  if (isPredefinedProcedure(proc)) {
+    genPredefinedProcedureCall(proc);
+    return;
+  }
+
+  int diff = 0;
+  Scope* s = symtab->currentScope;
+  while (s != NULL && s != proc->procAttrs->scope->outer) {
+    s = s->outer;
+    diff++;
+  }
+  genCALL(diff, proc->procAttrs->codeAddress);
 }
 
 void genPredefinedFunctionCall(Object* func) {
@@ -69,6 +112,21 @@ void genPredefinedFunctionCall(Object* func) {
 
 void genFunctionCall(Object* func) {
   // TODO
+  if (isPredefinedFunction(func)) {
+    genPredefinedFunctionCall(func);
+    return;
+  }
+
+  int diff = 0;
+  Scope* s = symtab->currentScope;
+  while (s != NULL && s != func->funcAttrs->scope->outer) {
+    s = s->outer;
+    diff++;
+  }
+  genCALL(diff, func->funcAttrs->codeAddress);
+
+  /* After return, load the function return value */
+  genLV(diff, RETURN_VALUE_OFFSET);
 }
 
 void genLA(int level, int offset) {

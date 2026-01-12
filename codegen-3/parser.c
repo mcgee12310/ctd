@@ -422,11 +422,19 @@ Type* compileLValue(void) {
   case OBJ_PARAMETER:
     // TODO: push parameter value onto stack if the parameter is a reference (defined with keyword VAR
     //       push parameter address onto stack if the parameter is a value
-    varType = var->paramAttrs->type;
+    genParameterAddress(var);
+    if (var->paramAttrs->type->typeClass == TP_ARRAY) {
+      varType = compileIndexes(var->paramAttrs->type);
+    } else
+      varType = var->paramAttrs->type;
     break;
   case OBJ_FUNCTION:
     // TODO: push the return value address onto the stack
-    varType = var->funcAttrs->returnType;
+    genReturnValueAddress(var);
+    if (var->funcAttrs->returnType->typeClass == TP_ARRAY) {
+      varType = compileIndexes(var->funcAttrs->returnType);
+    } else
+      varType = var->funcAttrs->returnType;
     break;
   default: 
     error(ERR_INVALID_LVALUE,currentToken->lineNo, currentToken->colNo);
@@ -463,6 +471,7 @@ void compileCallSt(void) {
     genPredefinedProcedureCall(proc);
   } else {
     compileArguments(proc->procAttrs->paramList);
+    genProcedureCall(proc);
   }
 }
 
@@ -858,15 +867,17 @@ Type* compileFactor(void) {
       break;
     case OBJ_PARAMETER:
       // TODO: push parameter's value onto the stack
+      genParameterValue(obj);
       type = obj->paramAttrs->type;
       break;
     case OBJ_FUNCTION:
       // TODO: generate function call
       if (isPredefinedFunction(obj)) {
-	compileArguments(obj->funcAttrs->paramList);
-	genPredefinedFunctionCall(obj);
+    	compileArguments(obj->funcAttrs->paramList);
+    	genPredefinedFunctionCall(obj);
       } else {
-	compileArguments(obj->funcAttrs->paramList);
+    	compileArguments(obj->funcAttrs->paramList);
+    	genFunctionCall(obj);
       }
       type = obj->funcAttrs->returnType;
       break;
@@ -891,12 +902,16 @@ Type* compileIndexes(Type* arrayType) {
   // TODO: Generate code for computing array element address
   Type* type;
 
-  
   while (lookAhead->tokenType == SB_LSEL) {
     eat(SB_LSEL);
     type = compileExpression();
     checkIntType(type);
     checkArrayType(arrayType);
+
+    /* index * sizeOf(elementType) then add to base address */
+    genLC(sizeOfType(arrayType->elementType));
+    genML();
+    genAD();
 
     arrayType = arrayType->elementType;
     eat(SB_RSEL);
